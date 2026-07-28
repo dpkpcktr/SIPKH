@@ -1,0 +1,14 @@
+{
+  "name": "sipkh",
+  "private": true,
+  "version": "1.0.0",
+  "description": "SIPKH — Sistem Informasi Pelaporan Kinerja Harian (frontend + backend)",
+  "scripts": {
+    "dev:frontend": "npm --prefix frontend run dev",
+    "dev:backend": "npm --prefix backend run dev",
+    "start:backend": "npm --prefix backend start",
+    "build": "npm --prefix frontend run build",
+    "preview": "npm --prefix frontend run preview",
+    "install:all": "npm --prefix frontend install && npm --prefix backend install"
+  }
+}

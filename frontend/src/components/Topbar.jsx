@@ -1,0 +1,3 @@
+import { formatTanggalLengkap } from '../utils/date'
+
+export default function Topbar({ role, title }) { return <header className="flex min-h-[72px] items-center justify-between border-b border-slate-200 bg-white px-5 sm:px-7"><div><p className="text-[10px] font-bold tracking-[.15em] text-gold">SIPKH / {role === 'sek' ? 'EXECUTIVE OFFICE' : role === 'kabag' ? 'DIVISION OFFICE' : 'EMPLOYEE PORTAL'}</p><h1 className="mt-1 font-serif text-lg font-bold text-navy">{title}</h1></div><p className="hide-mobile text-right text-xs text-slate-500"><b className="text-slate-700">{formatTanggalLengkap()}</b><br />Periode pelaporan hari ini</p></header> }

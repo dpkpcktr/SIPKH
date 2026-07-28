@@ -1,0 +1,37 @@
+@import 'tailwindcss';
+
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 400 700; font-display: swap; src: url('https://static.figma.com/font/Inter_1') format('woff2'); }
+@font-face { font-family: 'Merriweather'; font-style: normal; font-weight: 400 700; font-display: swap; src: url('https://static.figma.com/font/Merriweather_opsz_wdth_wght__1') format('woff2'); }
+
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-serif: 'Merriweather', ui-serif, Georgia, serif;
+  --color-navy: #1A365D;
+  --color-navy-deep: #10294a;
+  --color-gold: #D4AF37;
+  --color-forest: #065F46;
+  --color-workspace: #F8FAFC;
+}
+
+@layer base {
+  html { background: #f8fafc; }
+  body { margin: 0; min-width: 320px; background: #f8fafc; color: #25364d; }
+  button, input, select, textarea { font: inherit; }
+  ::selection { background: #d4af3740; color: #1a365d; }
+}
+
+@layer components {
+  .official-card { @apply rounded-xl border border-slate-200/90 bg-white shadow-[0_4px_12px_rgba(0,0,0,0.05)]; }
+  .nav-item { @apply flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-slate-300 transition hover:bg-white/10 hover:text-white; }
+  .nav-item-active { @apply bg-white/12 text-white shadow-[inset_3px_0_0_#D4AF37]; }
+  .input-official { @apply w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#1A365D] focus:ring-4 focus:ring-[#1A365D]/10; }
+  .table-head { @apply border-b border-slate-200 bg-slate-50/80 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500; }
+  .status { @apply inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-semibold; }
+}
+
+@media (max-width: 900px) {
+  .hide-mobile { display: none; }
+}
+
+@keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes modalIn { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }

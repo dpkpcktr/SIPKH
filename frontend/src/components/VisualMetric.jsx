@@ -1,0 +1,3 @@
+import Ring from './Ring'
+
+export default function VisualMetric({ label, value, trend, ring, color }) { return <section className="official-card p-5"><div className="flex items-start justify-between"><div><p className="max-w-36 text-[10px] font-bold uppercase tracking-[.11em] text-slate-500">{label}</p><p className="mt-3 text-3xl font-bold text-navy">{value}</p></div><Ring value={ring} color={color} /></div><div className="mt-5 flex items-end gap-1"><span className="h-2 w-5 rounded bg-navy/30" /><span className="h-3 w-5 rounded bg-navy/45" /><span className="h-5 w-5 rounded bg-navy/60" /><span className="h-4 w-5 rounded bg-navy/75" /><span className="h-7 w-5 rounded bg-navy" /></div><p className="mt-2 text-xs text-slate-500">{trend}</p></section> }

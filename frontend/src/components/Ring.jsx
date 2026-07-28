@@ -1,0 +1,1 @@
+export default function Ring({ value, color }) { return <div className="grid h-12 w-12 place-items-center rounded-full" style={{ background: `conic-gradient(${color} ${value * 3.6}deg, #e2e8f0 0deg)` }}><div className="grid h-8 w-8 place-items-center rounded-full bg-white text-[9px] font-bold text-navy">{value}%</div></div> }
