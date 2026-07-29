@@ -9,6 +9,7 @@ export const bidang = [
   { id: 2, nama: 'Sub Bagian Program dan Keuangan' },
   { id: 3, nama: 'Bidang Penataan Ruang dan Pertanahan' },
   { id: 4, nama: 'Bidang Penataan Bangunan dan Lingkungan' },
+  { id: 5, nama: 'Bidang Perumahan, Kawasan Permukiman dan Bangunan Pemerintah' },
 ]
 
 // Tepat satu akun demo per peran.

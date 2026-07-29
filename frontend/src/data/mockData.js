@@ -1,7 +1,8 @@
 export const menu = {
   pegawai: [['dashboard', 'Dashboard'], ['submit', 'Laporan Harian'], ['history', 'Riwayat Laporan']],
-  kabag: [['dashboard', 'Dashboard Bidang'], ['monitor', 'Monitoring Pegawai'], ['division', 'Laporan Bidang']],
+  kabag: [['dashboard', 'Dashboard Bidang'], ['monitoring', 'Monitoring Pegawai'], ['laporan-bidang', 'Laporan Bidang']],
   sek: [['dashboard', 'Ringkasan Eksekutif'], ['reports', 'Laporan Bidang'], ['statistics', 'Statistik'], ['management', 'Manajemen']],
+  admin: [['dashboard', 'Manajemen Pegawai']],
 }
 
 // Cadangan tampilan sidebar saat data user belum termuat.
@@ -11,6 +12,7 @@ export const profile = {
   pegawai: ['Irma Suryani, S.Sos.', 'Staf Pelaksana', 'IS'],
   kabag: ['Ir. Hj. Suhartini, M.T.', 'Kepala Unit Kerja', 'SH'],
   sek: ['Drs. Bambang Setiawan, M.Si.', 'Sekretaris Dinas', 'BS'],
+  admin: ['Administrator', 'Administrator Sistem', 'AD'],
 }
 
 // Kredensial akun demo — cocok dengan users[] pada backend/data/mockData.js.

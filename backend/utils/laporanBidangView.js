@@ -26,11 +26,14 @@ export function enrichLaporanBidang(l) {
   return {
     ...l,
     nama_bidang: namaBidang(l.bidang_id),
-    kepala_bidang: kepalaBidang(l.bidang_id),
+    // Identitas yang dikirim Kabag saat kompilasi diutamakan; data akun jadi cadangan.
+    kepala_bidang: l.nama_kabag ?? kepalaBidang(l.bidang_id),
     // NIP dipakai blok metadata dan tanda tangan pada PDF.
-    kepala_bidang_nip: akunKabag(l.bidang_id)?.nip ?? null,
-    jumlah_laporan: l.laporan_ids.length,
-    detail_laporan: detailLaporan(l.laporan_ids),
+    kepala_bidang_nip: l.nip_kabag ?? akunKabag(l.bidang_id)?.nip ?? null,
+    // Nama lama tetap disediakan agar mapper frontend tidak perlu bercabang.
+    ringkasan: l.rangkuman_teks ?? l.ringkasan ?? '',
+    jumlah_laporan: (l.laporan_ids ?? []).length,
+    detail_laporan: detailLaporan(l.laporan_ids ?? []),
   }
 }
 

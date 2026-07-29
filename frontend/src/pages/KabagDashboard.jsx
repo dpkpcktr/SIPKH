@@ -8,14 +8,16 @@ import Lightbox from '../components/Lightbox'
 import RichText from '../components/RichText'
 import RichTextEditor from '../components/RichTextEditor'
 import PdfPreviewModal from '../components/PdfPreviewModal'
+import { useToast } from '../components/ToastProvider'
 import { richTextKosong } from '../utils/sanitizeHtml'
 import { todayIso, formatTanggalPanjang } from '../utils/date'
 
 export default function KabagDashboard({ page }) {
   const {
     user, staffRows, jumlahPegawai, sentDivisionRows,
-    sendDivisionReport, refreshStaffRows, refreshSentDivisionRows,
+    sendDivisionReport, refreshStaffRows, refreshSentDivisionRows, errorTerakhir,
   } = useApp()
+  const toast = useToast()
 
   const [dateFilter, setDateFilter] = useState('Semua tanggal')
   const [detail, setDetail] = useState(null)
@@ -37,16 +39,20 @@ export default function KabagDashboard({ page }) {
   const totalFoto = staffRows.reduce((n, r) => n + r.photos.length, 0)
   const kosong = richTextKosong(rangkuman)
 
-  // Laporan staf yang ikut terkirim = baris yang sedang tampil pada daftar,
-  // sehingga filter tanggal sekaligus berfungsi sebagai alat pemilihan.
+  // Server yang menentukan laporan staf mana yang tercakup — seluruh laporan
+  // unit ini pada tanggal berjalan yang belum dikompilasi — lalu menguncinya.
   const kirimLaporanBidang = async () => {
     if (kosong || mengirim) return
     setMengirim(true)
-    const berhasil = await sendDivisionReport(rangkuman, rows.map(r => r.id))
+    const berhasil = await sendDivisionReport(rangkuman, todayIso())
     setMengirim(false)
-    if (!berhasil) return
+    if (!berhasil) {
+      toast(`Gagal merekap laporan${errorTerakhir ? ': ' + errorTerakhir : ''}`, 'gagal')
+      return
+    }
     setRangkuman('')
     setSent(true)
+    toast('Laporan berhasil direkap')
   }
 
   const keWorkspace = () => workspaceRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -56,13 +62,8 @@ export default function KabagDashboard({ page }) {
     {page === 'dashboard' && <>
       <section className="flex flex-col gap-4 rounded-xl bg-navy px-6 py-5 text-white sm:flex-row sm:items-center sm:justify-between"><div><p className="text-[10px] font-bold tracking-[.16em] text-gold">{(user?.nama_bidang ?? 'BIDANG').toUpperCase()} · {formatTanggalPanjang(todayIso()).toUpperCase()}</p><h2 className="mt-2 font-serif text-xl font-bold">Kendali pelaporan bidang.</h2><p className="mt-1 text-sm text-blue-100">Tinjau lampiran bukti kinerja staf, lalu tulis rangkuman laporan bidang.</p></div><button onClick={keWorkspace} className="rounded-lg bg-gold px-5 py-3 text-sm font-bold text-navy transition hover:bg-[#e1c253]">Tulis Rangkuman Laporan</button></section>
       <div className="grid gap-4 sm:grid-cols-3"><Metric label="Staf terdaftar" value={jumlahPegawai} note={user?.nama_bidang ?? 'Unit kerja Anda'} /><Metric label="Lampiran masuk" value={totalFoto} note={`dari ${staffRows.length} laporan staf`} tone="green" /><Metric label="Staf sudah melapor" value={sudahKirim} note={`dari ${jumlahPegawai} pegawai`} tone="gold" /></div>
-    </>}
-
-    {/* Ruang kerja berdampingan: daftar foto di kiri, editor rangkuman di kanan.
-        Kolom kanan sticky supaya editor tetap terlihat saat daftar kiri digulir. */}
     <div className="grid gap-6 lg:grid-cols-12">
 
-      {/* KOLOM KIRI — daftar laporan pegawai */}
       <section className="official-card overflow-hidden lg:col-span-7">
         <div className="flex flex-col gap-4 border-b border-slate-200 px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -100,7 +101,6 @@ export default function KabagDashboard({ page }) {
         </div>
       </section>
 
-      {/* KOLOM KANAN — ruang tulis rangkuman, menempel saat halaman digulir */}
       <div className="lg:col-span-5">
         <section ref={workspaceRef} className="official-card overflow-hidden lg:sticky lg:top-6">
           <div className="border-b border-slate-200 px-6 py-5">
@@ -110,15 +110,70 @@ export default function KabagDashboard({ page }) {
           <div className="space-y-5 p-6">
             <RichTextEditor value={rangkuman} onChange={setRangkuman} placeholder="Tuliskan capaian bidang, temuan penting, isu strategis, dan rekomendasi tindak lanjut…" />
             <div className="space-y-3 border-t border-slate-100 pt-5">
-              <p className="text-xs text-slate-500">{rows.length} laporan staf akan disertakan sebagai lampiran{dateFilter !== 'Semua tanggal' ? ` (tanggal ${dateFilter})` : ''}.</p>
+              <p className="text-xs text-slate-500">{rows.length} laporan staf hari ini akan ikut terkunci setelah rangkuman dikirim.</p>
               <button onClick={kirimLaporanBidang} disabled={kosong || mengirim} className="w-full rounded-lg bg-gold px-5 py-3 text-sm font-bold text-navy shadow-[0_4px_12px_rgba(212,175,55,.25)] transition hover:bg-[#e1c253] disabled:opacity-45">{mengirim ? 'Mengirim…' : 'Compile & Kirim PDF'}</button>
             </div>
           </div>
         </section>
       </div>
     </div>
+    </>}
 
-    <section className="official-card overflow-hidden"><div className="border-b border-slate-200 px-6 py-5"><h2 className="font-serif text-lg font-bold text-navy">Riwayat Laporan Bidang Terkirim</h2><p className="mt-1 text-sm text-slate-500">Laporan bidang yang telah Anda kirim kepada Bapak Sekretaris.</p></div><div className="overflow-x-auto"><table className="w-full min-w-[850px] text-sm"><thead><tr className="table-head"><th className="px-6 py-3">Dikirim</th><th className="px-4 py-3">Rangkuman laporan</th><th className="px-4 py-3">Lampiran</th><th className="px-6 py-3 text-right">Dokumen</th></tr></thead><tbody>{sentDivisionRows.map(x => <tr key={x.id} className="border-b border-slate-100 transition hover:bg-slate-50"><td className="px-6 py-4"><b className="block text-sm text-navy">{x.submitted}</b><span className="mt-0.5 block text-[10px] uppercase tracking-wider text-slate-400">Laporan bidang</span></td><td className="max-w-sm px-4 py-4 text-slate-600"><RichText html={x.summary} /></td><td className="px-4 py-4 text-xs text-slate-600">{x.detail.length} laporan staf</td><td className="px-6 py-4 text-right"><button onClick={() => setPdfView(x)} className="rounded-md border border-navy px-3 py-1.5 text-xs font-bold text-navy transition hover:bg-navy hover:text-white">Lihat PDF</button></td></tr>)}</tbody></table></div>{sentDivisionRows.length === 0 && <p className="py-10 text-center text-sm text-slate-500">Belum ada laporan bidang yang dikirim ke Bapak Sekretaris.</p>}</section>
+    {page === 'monitoring' && (<>
+      <div className="mb-8 grid grid-cols-1 gap-6 md:grid-cols-3">
+        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+          <p className="text-[10px] font-bold uppercase tracking-[.11em] text-slate-500">Total Pegawai</p>
+          <p className="mt-2 text-3xl font-bold tabular-nums text-navy">12</p>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+          <p className="text-[10px] font-bold uppercase tracking-[.11em] text-slate-500">Sudah Lapor Hari Ini</p>
+          <p className="mt-2 text-3xl font-bold tabular-nums text-forest">8</p>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+          <p className="text-[10px] font-bold uppercase tracking-[.11em] text-slate-500">Belum Lapor</p>
+          <p className="mt-2 text-3xl font-bold tabular-nums text-rose-600">4</p>
+        </div>
+      </div>
+
+      <section className="official-card overflow-hidden">
+        <div className="border-b border-slate-200 px-6 py-5">
+          <h2 className="font-serif text-lg font-bold text-navy">Status Pelaporan Harian</h2>
+          <p className="mt-1 text-sm text-slate-500">Rekap kepatuhan pelaporan pegawai unit kerja Anda.</p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[760px] text-sm">
+            <thead>
+              <tr className="table-head">
+                <th className="px-6 py-3">Nama Pegawai</th>
+                <th className="px-4 py-3">NIP</th>
+                <th className="px-4 py-3">Jabatan</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-6 py-3 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[
+                { nama: 'Irma Suryani, S.Sos.', nip: '198604122010012011', jabatan: 'Staf Pelaksana', status: 'Tuntas' },
+                { nama: 'Andi Pratama, S.T.', nip: '199203152015031002', jabatan: 'Analis Bangunan Gedung', status: 'Tuntas' },
+                { nama: 'Siti Rahayu, S.H.', nip: '199506082018032001', jabatan: 'Pengelola Administrasi', status: 'Belum Lapor' },
+              ].map(p => (
+                <tr key={p.nip} className="border-b border-slate-100 transition hover:bg-slate-50">
+                  <td className="px-6 py-4"><b className="text-sm text-navy">{p.nama}</b></td>
+                  <td className="px-4 py-4 font-mono text-[11px] text-slate-500">{p.nip}</td>
+                  <td className="px-4 py-4 text-slate-600">{p.jabatan}</td>
+                  <td className="px-4 py-4"><span className={`status ${p.status === 'Tuntas' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-slate-100 text-slate-700'}`}><i className="h-1.5 w-1.5 rounded-full bg-current" />{p.status}</span></td>
+                  <td className="px-6 py-4 text-right"><button className="text-xs font-bold text-navy hover:text-gold hover:underline">Detail</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </>)}
+
+    {page === 'laporan-bidang' && (
+      <section className="official-card overflow-hidden"><div className="border-b border-slate-200 px-6 py-5"><h2 className="font-serif text-lg font-bold text-navy">Riwayat Laporan Bidang Terkirim</h2><p className="mt-1 text-sm text-slate-500">Laporan bidang yang telah Anda kirim kepada Bapak Sekretaris.</p></div><div className="overflow-x-auto"><table className="w-full min-w-[850px] text-sm"><thead><tr className="table-head"><th className="px-6 py-3">Dikirim</th><th className="px-4 py-3">Rangkuman laporan</th><th className="px-4 py-3">Lampiran</th><th className="px-6 py-3 text-right">Dokumen</th></tr></thead><tbody>{sentDivisionRows.map(x => <tr key={x.id} className="border-b border-slate-100 transition hover:bg-slate-50"><td className="px-6 py-4"><b className="block text-sm text-navy">{x.submitted}</b><span className="mt-0.5 block text-[10px] uppercase tracking-wider text-slate-400">Laporan bidang</span></td><td className="max-w-sm px-4 py-4 text-slate-600"><RichText html={x.summary} /></td><td className="px-4 py-4 text-xs text-slate-600">{x.detail.length} laporan staf</td><td className="px-6 py-4 text-right"><button onClick={() => setPdfView(x)} className="rounded-md border border-navy px-3 py-1.5 text-xs font-bold text-navy transition hover:bg-navy hover:text-white">Lihat PDF</button></td></tr>)}</tbody></table></div>{sentDivisionRows.length === 0 && <p className="py-10 text-center text-sm text-slate-500">Belum ada laporan bidang yang dikirim ke Bapak Sekretaris.</p>}</section>
+    )}
 
   </div>
 

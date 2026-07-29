@@ -25,6 +25,8 @@ export function mapLaporanPegawai(l) {
     photos: mapFoto(l.photos),
     nip: l.nip_pegawai,
     name: l.nama_pegawai ?? '',
+    // Terkunci setelah Kepala Bidang mengompilasi — Edit & Hapus dinonaktifkan.
+    isCompiled: Boolean(l.isCompiled),
   }
 }
 

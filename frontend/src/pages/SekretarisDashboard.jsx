@@ -8,7 +8,13 @@ import { bulanBerjalan, namaBulanTahun, pekanKe, todayIso } from '../utils/date'
 
 export default function SekretarisDashboard({ page }) { const { divisionRows, bidangList, statistik, refreshDivisionRows, refreshBidangList } = useApp(); const [filter, setFilter] = useState(''); const [view, setView] = useState(null); useEffect(() => { refreshDivisionRows(); refreshBidangList() }, [refreshDivisionRows, refreshBidangList]);
 
-  const shown = useMemo(() => divisionRows.filter(x => x.division.toLowerCase().includes(filter.toLowerCase())), [divisionRows, filter]);
+  // Diurutkan per bidang lebih dulu agar laporan dari unit yang sama berdampingan,
+  // baru di dalamnya diurutkan dari tanggal terbaru.
+  const shown = useMemo(() => divisionRows
+    .filter(x => String(x.division ?? '').toLowerCase().includes(filter.toLowerCase()))
+    .slice()
+    .sort((a, b) => String(a.division ?? '').localeCompare(String(b.division ?? '')) || String(b.iso ?? '').localeCompare(String(a.iso ?? ''))),
+    [divisionRows, filter]);
 
   // Metrik sederhana tanpa status. Pembanding selalu jumlah unit terdaftar (4),
   // sebab paling banyak satu laporan bidang per unit yang diharapkan tiap hari.

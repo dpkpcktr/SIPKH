@@ -25,6 +25,8 @@ export const api = {
   kirimLaporanPegawai: (body) => request('/laporan/pegawai', { method: 'POST', body }),
   riwayatPegawai: (nip) => request(`/laporan/pegawai/${encodeURIComponent(nip)}`),
   perbaruiLaporanPegawai: (id, body) => request(`/laporan/pegawai/${id}`, { method: 'PUT', body }),
+  // Keduanya ditolak server (409) bila laporan sudah dikompilasi Kepala Bidang.
+  hapusLaporanPegawai: (id, body) => request(`/laporan/pegawai/${id}`, { method: 'DELETE', body }),
 
   daftarBidang: () => request('/bidang'),
 

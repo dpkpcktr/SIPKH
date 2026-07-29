@@ -9,14 +9,22 @@ const router = Router()
 const nipsInBidang = (bidangId) => users.filter(u => u.role === 'pegawai' && u.bidang_id === bidangId).map(u => u.nip)
 const namaPegawai = (nip) => users.find(u => u.nip === nip)?.nama ?? 'Tidak diketahui'
 
+// Menerima `bidang_id` (angka) maupun `bidang` (nama unit). Hanya empat unit
+// resmi pada data mock yang bisa cocok, jadi nama di luar itu otomatis ditolak.
+function resolveBidang(nilai) {
+  if (nilai === undefined || nilai === null || nilai === '') return null
+  const angka = Number(nilai)
+  if (!Number.isNaN(angka)) return bidang.find(b => b.id === angka) ?? null
+  const nama = String(nilai).trim().toLowerCase()
+  return bidang.find(b => b.nama.toLowerCase() === nama) ?? null
+}
+
 // GET /api/laporan/bidang — laporan bidang yang sudah dikompilasi.
 // Opsional: ?bidang_id=2 untuk riwayat milik satu Kabag saja.
-// Setiap baris memuat detail_laporan (foto + keterangan staf) sehingga generator
-// PDF di frontend punya seluruh data yang dibutuhkan.
 router.get('/', (req, res) => {
   const { bidang_id } = req.query
 
-  if (bidang_id !== undefined && !bidang.some(b => b.id === Number(bidang_id))) {
+  if (bidang_id !== undefined && !resolveBidang(bidang_id)) {
     return res.status(404).json({ message: `Bidang dengan id ${bidang_id} tidak ditemukan.` })
   }
 
@@ -26,76 +34,83 @@ router.get('/', (req, res) => {
   res.json({ statistik: statistikLaporanBidang(terpilih), total: data.length, data })
 })
 
-// POST /api/laporan/bidang/compile — Kabag mengirim rangkuman yang ia tulis sendiri
-// beserta laporan staf yang dipilih. Didaftarkan sebelum '/:bidang_id/staf'
-// agar 'compile' tidak tertangkap sebagai parameter.
+// POST /api/laporan/bidang/compile — Kabag mengirim rangkuman harian.
+//
+// Payload yang diproses HANYA: bidang (atau bidang_id), tanggal, nama_kabag,
+// nip_kabag, dan rangkuman_teks. Tidak ada gambar Base64 di sini — PDF Sekretaris
+// murni teks, dan lampiran staf tetap tersimpan pada laporan pegawai masing-masing.
+//
+// Laporan staf yang tercakup ditentukan server dari bidang + tanggal, lalu
+// ditandai isCompiled: true agar terkunci dan hilang dari antrean Kabag.
 router.post('/compile', (req, res) => {
-  const { bidang_id, laporan_ids, ringkasan, tanggal } = req.body ?? {}
+  const { bidang: namaBidang, bidang_id, tanggal, nama_kabag, nip_kabag, rangkuman_teks, ringkasan } = req.body ?? {}
 
-  if (!bidang_id) {
-    return res.status(400).json({ message: 'bidang_id wajib diisi.' })
+  const unit = resolveBidang(bidang_id ?? namaBidang)
+  if (!unit) {
+    return res.status(404).json({ message: 'Unit kerja tidak dikenali. Gunakan salah satu dari empat unit resmi.' })
   }
 
-  // Rangkuman adalah isi utama laporan bidang, jadi wajib ada.
-  const isiRingkasan = sanitizeHtml(ringkasan)
-  if (!teksPolos(isiRingkasan)) {
+  // `ringkasan` diterima sebagai nama lama agar klien versi sebelumnya tidak putus.
+  const isiRangkuman = sanitizeHtml(rangkuman_teks ?? ringkasan)
+  if (!teksPolos(isiRangkuman)) {
     return res.status(400).json({ message: 'Rangkuman Laporan Bidang wajib diisi.' })
   }
 
-  const bidangId = Number(bidang_id)
-  if (!bidang.some(b => b.id === bidangId)) {
-    return res.status(404).json({ message: `Bidang dengan id ${bidang_id} tidak ditemukan.` })
-  }
+  const tanggalLaporan = tanggal || todayIso()
+  const anggota = nipsInBidang(unit.id)
 
-  // Laporan staf bersifat pelengkap — rangkuman saja sudah cukup untuk dikirim.
-  const ids = Array.isArray(laporan_ids) ? laporan_ids.map(Number) : []
-  const anggota = nipsInBidang(bidangId)
-  const terpilih = laporan_pegawai.filter(l => ids.includes(l.id))
+  // Snapshot laporan staf yang ikut terkompilasi pada tanggal tersebut.
+  const tercakup = laporan_pegawai.filter(
+    l => anggota.includes(l.nip_pegawai) && l.tanggal === tanggalLaporan && !l.isCompiled,
+  )
+  tercakup.forEach(l => { l.isCompiled = true })
 
-  const tidakDitemukan = ids.filter(id => !terpilih.some(l => l.id === id))
-  if (tidakDitemukan.length) {
-    return res.status(404).json({ message: `Laporan tidak ditemukan: ${tidakDitemukan.join(', ')}.` })
-  }
-
-  // Cegah Kabag mengompilasi laporan milik bidang lain.
-  const bukanAnggota = terpilih.filter(l => !anggota.includes(l.nip_pegawai))
-  if (bukanAnggota.length) {
-    return res.status(403).json({ message: `Laporan ${bukanAnggota.map(l => l.id).join(', ')} bukan milik bidang ini.` })
-  }
+  const kabag = users.find(u => u.role === 'kabag' && u.bidang_id === unit.id)
 
   const laporan = {
     id: nextId(laporan_bidang),
-    bidang_id: bidangId,
-    tanggal: tanggal || todayIso(),
-    ringkasan: isiRingkasan,
-    laporan_ids: terpilih.map(l => l.id),
+    bidang_id: unit.id,
+    tanggal: tanggalLaporan,
+    // Identitas penanda tangan diambil dari payload, jatuh ke data akun bila kosong.
+    nama_kabag: nama_kabag || kabag?.nama || null,
+    nip_kabag: nip_kabag || kabag?.nip || null,
+    rangkuman_teks: isiRangkuman,
+    laporan_ids: tercakup.map(l => l.id),
     dibuat_pada: new Date().toISOString(),
   }
 
   laporan_bidang.push(laporan)
-  res.status(201).json({ message: 'Laporan bidang berhasil dikirim ke Sekretaris.', laporan })
+  res.status(201).json({
+    message: 'Laporan bidang berhasil dikirim ke Sekretaris.',
+    laporan,
+    laporan_terkunci: tercakup.length,
+  })
 })
 
-// GET /api/laporan/bidang/:bidang_id/staf — seluruh bukti foto staf pada satu bidang.
-// Tanpa status, tidak ada lagi "antrean pending"; Kabag melihat semuanya lalu
-// menyaring berdasarkan tanggal. Opsional: ?tanggal=YYYY-MM-DD.
+// GET /api/laporan/bidang/:bidang_id/staf — antrean laporan staf untuk Kabag.
+//
+// Penyaringan ketat: unit kerja Kabag, tanggal (default hari ini), dan hanya
+// yang belum dikompilasi. Laporan yang sudah dirangkum tidak muncul lagi.
 router.get('/:bidang_id/staf', (req, res) => {
-  const bidangId = Number(req.params.bidang_id)
-  const { tanggal } = req.query
-
-  if (!bidang.some(b => b.id === bidangId)) {
+  const unit = resolveBidang(req.params.bidang_id)
+  if (!unit) {
     return res.status(404).json({ message: `Bidang dengan id ${req.params.bidang_id} tidak ditemukan.` })
   }
 
-  const anggota = nipsInBidang(bidangId)
+  const tanggal = req.query.tanggal || todayIso()
+  const anggota = nipsInBidang(unit.id)
+
   const data = laporan_pegawai
     .filter(l => anggota.includes(l.nip_pegawai))
-    .filter(l => !tanggal || l.tanggal === tanggal)
+    .filter(l => l.tanggal === tanggal)
+    .filter(l => !l.isCompiled)
     .map(l => ({ ...l, nama_pegawai: namaPegawai(l.nip_pegawai) }))
-    .sort((a, b) => b.tanggal.localeCompare(a.tanggal) || b.id - a.id)
+    .sort((a, b) => b.id - a.id)
 
   res.json({
-    bidang_id: bidangId,
+    bidang_id: unit.id,
+    nama_bidang: unit.nama,
+    tanggal,
     jumlah_pegawai: anggota.length,
     total: data.length,
     data,

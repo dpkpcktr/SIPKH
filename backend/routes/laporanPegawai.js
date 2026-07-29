@@ -6,14 +6,17 @@ import { todayIso } from '../utils/tanggal.js'
 const router = Router()
 
 // Keterangan bersifat opsional dan disimpan sebagai teks polos — React meng-escape
-// sendiri saat merender, jadi tidak perlu sanitasi HTML seperti dulu.
+// sendiri saat merender, jadi tidak perlu sanitasi HTML.
 const MAKS_KETERANGAN = 2000
 
 const bersihkanKeterangan = (nilai) =>
   typeof nilai === 'string' ? nilai.trim().slice(0, MAKS_KETERANGAN) : ''
 
-// POST /api/laporan/pegawai — pegawai mengunggah bukti foto lapangan.
-// Foto WAJIB; keterangan hanya pelengkap. Tidak ada status apa pun.
+// Laporan yang sudah dikompilasi Kepala Bidang terkunci: tidak bisa diubah
+// maupun dihapus pegawai. Aturan ini ditegakkan di server, bukan hanya di UI.
+const pesanTerkunci = 'Laporan sudah dikompilasi Kepala Bidang sehingga tidak dapat diubah atau dihapus.'
+
+// POST /api/laporan/pegawai — pegawai mengunggah lampiran bukti kinerja.
 router.post('/', (req, res) => {
   const { nip_pegawai, tanggal, keterangan, photos } = req.body ?? {}
 
@@ -27,25 +30,25 @@ router.post('/', (req, res) => {
 
   const foto = normalisasiFoto(photos)
   if (!foto.length) {
-    return res.status(400).json({ message: 'Minimal satu bukti foto lapangan wajib diunggah.' })
+    return res.status(400).json({ message: 'Minimal satu lampiran bukti kinerja wajib diunggah.' })
   }
 
   const laporan = {
     id: nextId(laporan_pegawai),
     nip_pegawai,
-    // Tanpa tanggal eksplisit, pakai tanggal hari ini menurut waktu server.
     tanggal: tanggal || todayIso(),
     keterangan: bersihkanKeterangan(keterangan),
     photos: foto,
+    // Penanda internal: belum ikut kompilasi Kepala Bidang mana pun.
+    isCompiled: false,
     dibuat_pada: new Date().toISOString(),
   }
 
   laporan_pegawai.push(laporan)
-  res.status(201).json({ message: 'Bukti foto lapangan berhasil dikirim.', laporan })
+  res.status(201).json({ message: 'Lampiran bukti kinerja berhasil dikirim.', laporan })
 })
 
 // PUT /api/laporan/pegawai/:id — pegawai memperbaiki laporannya sendiri.
-// Tanpa status, tidak ada lagi penguncian setelah dikompilasi.
 router.put('/:id', (req, res) => {
   const { nip_pegawai, keterangan, photos, tanggal } = req.body ?? {}
 
@@ -58,10 +61,14 @@ router.put('/:id', (req, res) => {
     return res.status(403).json({ message: 'Laporan ini bukan milik Anda.' })
   }
 
+  if (laporan.isCompiled) {
+    return res.status(409).json({ message: pesanTerkunci, isCompiled: true })
+  }
+
   if (photos !== undefined) {
     const foto = normalisasiFoto(photos)
     if (!foto.length) {
-      return res.status(400).json({ message: 'Minimal satu bukti foto lapangan wajib diunggah.' })
+      return res.status(400).json({ message: 'Minimal satu lampiran bukti kinerja wajib diunggah.' })
     }
     laporan.photos = foto
   }
@@ -71,6 +78,29 @@ router.put('/:id', (req, res) => {
   laporan.diperbarui_pada = new Date().toISOString()
 
   res.json({ message: 'Laporan berhasil diperbarui.', laporan })
+})
+
+// DELETE /api/laporan/pegawai/:id — pegawai menghapus laporannya sendiri.
+router.delete('/:id', (req, res) => {
+  const { nip_pegawai } = req.body ?? {}
+  const indeks = laporan_pegawai.findIndex(l => l.id === Number(req.params.id))
+
+  if (indeks === -1) {
+    return res.status(404).json({ message: `Laporan dengan id ${req.params.id} tidak ditemukan.` })
+  }
+
+  const laporan = laporan_pegawai[indeks]
+
+  if (nip_pegawai && laporan.nip_pegawai !== nip_pegawai) {
+    return res.status(403).json({ message: 'Laporan ini bukan milik Anda.' })
+  }
+
+  if (laporan.isCompiled) {
+    return res.status(409).json({ message: pesanTerkunci, isCompiled: true })
+  }
+
+  laporan_pegawai.splice(indeks, 1)
+  res.json({ message: 'Laporan berhasil dihapus.', id: laporan.id })
 })
 
 // GET /api/laporan/pegawai/:nip — riwayat laporan seorang pegawai.

@@ -1,12 +1,17 @@
-// Mengubah berkas foto pilihan pengguna menjadi data URL Base64.
+// Mengubah berkas lampiran pilihan pengguna menjadi data URL Base64.
 //
-// Gambar dinormalkan ke JPEG dan dikecilkan lebih dulu: foto kamera ponsel bisa
-// 4–8 MB, dan Base64 menambah ~33% lagi. Tanpa ini, body JSON gampang menembus
-// batas server dan PDF hasil kompilasi jadi sangat berat.
+// Gambar dinormalkan ke JPEG dan dikecilkan lebih dulu supaya body JSON tidak
+// membengkak. Namun pemeriksaan ukuran dilakukan pada berkas ASLI sebelum
+// diproses — berkas di atas 1 MB langsung ditolak tanpa dibaca sama sekali.
 
-export const MAKS_FOTO = 5
+export const MAKS_FOTO = 1
+export const MAKS_UKURAN_BERKAS = 1024 * 1024 // 1 MB
+
 const MAKS_DIMENSI = 1280
 const KUALITAS_JPEG = 0.72
+
+export const ALASAN_TERLALU_BESAR = 'terlalu besar'
+export const ALASAN_BUKAN_GAMBAR = 'bukan gambar'
 
 function bacaSatuFoto(file) {
   return new Promise((resolve, reject) => {
@@ -41,10 +46,37 @@ function bacaSatuFoto(file) {
   })
 }
 
+/**
+ * Menyaring lalu membaca berkas terpilih.
+ * Mengembalikan { diterima, ditolak, berlebih } supaya pemanggil bisa
+ * menampilkan alasan penolakan kepada pengguna.
+ */
 export async function bacaFotoSebagaiBase64(files, maks = MAKS_FOTO) {
-  const terpilih = Array.from(files ?? [])
-    .filter(f => f.type?.startsWith('image/'))
-    .slice(0, maks)
+  const ditolak = []
+  const layak = []
 
-  return Promise.all(terpilih.map(bacaSatuFoto))
+  for (const berkas of Array.from(files ?? [])) {
+    if (!berkas.type?.startsWith('image/')) {
+      ditolak.push({ nama: berkas.name, alasan: ALASAN_BUKAN_GAMBAR })
+      continue
+    }
+    // Pemeriksaan ukuran dilakukan SEBELUM konversi Base64.
+    if (berkas.size > MAKS_UKURAN_BERKAS) {
+      ditolak.push({ nama: berkas.name, alasan: ALASAN_TERLALU_BESAR, ukuran: berkas.size })
+      continue
+    }
+    layak.push(berkas)
+  }
+
+  const terpilih = layak.slice(0, maks)
+  const diterima = await Promise.all(terpilih.map(bacaSatuFoto))
+
+  return { diterima, ditolak, berlebih: layak.length - terpilih.length }
+}
+
+/** "1536000" → "1,5 MB" untuk pesan kesalahan. */
+export function formatUkuran(byte) {
+  if (!byte) return ''
+  const mb = byte / (1024 * 1024)
+  return mb >= 1 ? `${mb.toFixed(1).replace('.', ',')} MB` : `${Math.round(byte / 1024)} KB`
 }
