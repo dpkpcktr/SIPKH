@@ -312,18 +312,36 @@ export function AppProvider({ children }) {
     }
   }, [refreshDaftarPengguna, catatError])
 
-  // Menghapus baris profil saja. Akun auth.users tidak dapat dihapus dari sisi
-  // browser — itu menuntut service_role key yang tidak boleh ada di frontend.
+  // Penghapusan dijalankan Edge Function 'delete-user', yang memegang
+  // service_role key di sisi server. Akun auth.users dihapus lebih dulu, lalu
+  // baris profiles menyusul lewat ON DELETE CASCADE — sehingga tidak ada akun
+  // yatim yang menahan NIP-nya tetap terpakai.
   const hapusPengguna = useCallback(async (id) => {
-    const { data, error } = await supabase
-      .from(TABEL.profil).delete().eq(P.id, id).select()
-    if (error) { catatError('Gagal menghapus pengguna', error); return false }
-    if (!data?.length) {
-      catatError('Gagal menghapus pengguna', new Error('Baris tidak ditemukan atau ditolak kebijakan akses.'))
+    try {
+      const { data, error } = await supabase.functions.invoke('delete-user', {
+        body: { userId: id },
+      })
+
+      // Pada status non-2xx, supabase-js hanya memberi pesan generik dan
+      // menyimpan badan respons di error.context. Alasan sebenarnya dibaca dari
+      // sana supaya Admin melihat penyebabnya, bukan "non-2xx status code".
+      if (error) {
+        let pesan = error.message
+        try {
+          const isi = await error.context?.json()
+          if (isi?.error) pesan = isi.error
+        } catch { /* biarkan pesan bawaan */ }
+        throw new Error(pesan)
+      }
+
+      if (!data?.berhasil) throw new Error(data?.error ?? 'Penghapusan tidak dikonfirmasi server.')
+
+      await refreshDaftarPengguna()
+      return true
+    } catch (err) {
+      catatError('Gagal menghapus pengguna', err)
       return false
     }
-    await refreshDaftarPengguna()
-    return true
   }, [refreshDaftarPengguna, catatError])
 
   const submitReport = useCallback(async ({ iso, keterangan, photos, onProgress }) => {
