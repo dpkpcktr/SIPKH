@@ -9,6 +9,9 @@ const P = KOLOM.profil
 
 const KOSONG = { password: '', nip: '', nama: '', role: PERAN.pegawai, bidang: '' }
 
+const SEMUA_BIDANG = ''
+const PER_HALAMAN = 10
+
 const NADA_PERAN = {
   [PERAN.admin]: 'border-slate-200 bg-slate-100 text-slate-700',
   [PERAN.sekretaris]: 'border-amber-200 bg-amber-50 text-amber-800',
@@ -17,20 +20,43 @@ const NADA_PERAN = {
 }
 
 export default function AdminDashboard({ page }) {
-  const { user, daftarPengguna, tambahPegawai, refreshDaftarPengguna, errorTerakhir } = useApp()
+  const { user, daftarPengguna, tambahPegawai, hapusPengguna, refreshDaftarPengguna, errorTerakhir } = useApp()
   const toast = useToast()
   const [form, setForm] = useState(KOSONG)
   const [menyimpan, setMenyimpan] = useState(false)
+  const [filterBidang, setFilterBidang] = useState(SEMUA_BIDANG)
+  const [halaman, setHalaman] = useState(1)
+  const [menghapus, setMenghapus] = useState(null)
 
   useEffect(() => { refreshDaftarPengguna() }, [refreshDaftarPengguna])
 
   const ubah = (kunci) => (e) => setForm(prev => ({ ...prev, [kunci]: e.target.value }))
 
+  // Rekap sengaja dihitung dari seluruh pengguna, bukan hasil filter, supaya
+  // angkanya tetap menggambarkan keadaan sistem secara utuh.
   const rekap = useMemo(() => ({
     total: daftarPengguna.length,
     pegawai: daftarPengguna.filter(p => p[P.role] === PERAN.pegawai).length,
     bidang: new Set(daftarPengguna.map(p => p[P.bidang]).filter(Boolean)).size,
   }), [daftarPengguna])
+
+  const tersaring = useMemo(
+    () => (filterBidang === SEMUA_BIDANG
+      ? daftarPengguna
+      : daftarPengguna.filter(p => p[P.bidang] === filterBidang)),
+    [daftarPengguna, filterBidang],
+  )
+
+  const totalHalaman = Math.max(1, Math.ceil(tersaring.length / PER_HALAMAN))
+
+  // Menjaga halaman tetap valid ketika jumlah baris menyusut — misalnya setelah
+  // penghapusan mengosongkan halaman terakhir.
+  useEffect(() => { setHalaman(h => Math.min(h, totalHalaman)) }, [totalHalaman])
+
+  const mulai = (halaman - 1) * PER_HALAMAN
+  const halamanIni = tersaring.slice(mulai, mulai + PER_HALAMAN)
+
+  const gantiFilter = (e) => { setFilterBidang(e.target.value); setHalaman(1) }
 
   const lengkap = form.password && form.nip && form.nama && form.bidang
 
@@ -47,14 +73,22 @@ export default function AdminDashboard({ page }) {
     }
 
     setForm(KOSONG)
-    if (hasil.adminTergusur) {
-      toast('Pegawai berhasil ditambahkan. Silakan login kembali sebagai Admin')
-      return
-    }
     toast('Pegawai berhasil ditambahkan')
     if (hasil.perluKonfirmasi) {
       toast('Akun baru masih menunggu konfirmasi email sebelum dapat login', 'gagal')
     }
+  }
+
+  const hapus = async (p) => {
+    const nama = p[P.nama] || p[P.nip] || 'pengguna ini'
+    if (!window.confirm(`Hapus ${nama} dari daftar pengguna?\n\nBaris profil akan dihapus permanen dan tindakan ini tidak dapat dibatalkan.`)) return
+
+    setMenghapus(p[P.id])
+    const berhasil = await hapusPengguna(p[P.id])
+    setMenghapus(null)
+
+    if (berhasil) toast('Pengguna berhasil dihapus')
+    else toast(`Gagal menghapus pengguna${errorTerakhir ? ': ' + errorTerakhir : ''}`, 'gagal')
   }
 
   return <main className="flex-1 overflow-y-auto p-4 sm:p-7"><div className="mx-auto max-w-6xl space-y-6">
@@ -65,33 +99,64 @@ export default function AdminDashboard({ page }) {
     </>}
 
     <section className="official-card overflow-hidden">
-      <div className="border-b border-slate-200 px-6 py-5">
-        <h2 className="font-serif text-lg font-bold text-navy">Daftar Pengguna</h2>
-        <p className="mt-1 text-sm text-slate-500">Seluruh akun yang terdaftar pada tabel profiles.</p>
+      <div className="flex flex-col gap-4 border-b border-slate-200 px-6 py-5 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+          <h2 className="font-serif text-lg font-bold text-navy">Daftar Pengguna</h2>
+          <p className="mt-1 text-sm text-slate-500">Seluruh akun yang terdaftar pada tabel profiles.</p>
+        </div>
+        <label className="text-xs font-bold text-slate-600">Filter Unit Kerja
+          <select value={filterBidang} onChange={gantiFilter} className="input-official mt-1 min-w-56 py-2 text-xs [color-scheme:light]">
+            <option value={SEMUA_BIDANG} className="bg-white text-slate-800">Semua Bidang</option>
+            {DAFTAR_BIDANG.map(b => <option key={b} value={b} className="bg-white text-slate-800">{b}</option>)}
+          </select>
+        </label>
       </div>
+
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[760px] text-sm">
+        <table className="w-full min-w-[860px] text-sm">
           <thead>
             <tr className="table-head">
               <th className="px-6 py-3">Nama Lengkap</th>
               <th className="px-4 py-3">NIP</th>
               <th className="px-4 py-3">Peran</th>
               <th className="px-6 py-3">Unit Kerja</th>
+              <th className="px-6 py-3 text-right">Aksi</th>
             </tr>
           </thead>
           <tbody>
-            {daftarPengguna.map(p => (
-              <tr key={p[P.id]} className="border-b border-slate-100 transition hover:bg-slate-50">
-                <td className="px-6 py-4"><b className="text-sm text-navy">{p[P.nama] || '—'}</b></td>
-                <td className="px-4 py-4 font-mono text-[11px] text-slate-500">{p[P.nip] || '—'}</td>
-                <td className="px-4 py-4"><span className={`status ${NADA_PERAN[p[P.role]] ?? NADA_PERAN[PERAN.pegawai]}`}><i className="h-1.5 w-1.5 rounded-full bg-current" />{LABEL_PERAN[p[P.role]] ?? p[P.role]}</span></td>
-                <td className="px-6 py-4 text-slate-600">{p[P.bidang] || '—'}</td>
-              </tr>
-            ))}
+            {halamanIni.map(p => {
+              const diriSendiri = p[P.id] === user?.id
+              const sedangHapus = menghapus === p[P.id]
+              return (
+                <tr key={p[P.id]} className="border-b border-slate-100 transition hover:bg-slate-50">
+                  <td className="px-6 py-4"><b className="text-sm text-navy">{p[P.nama] || '—'}</b></td>
+                  <td className="px-4 py-4 font-mono text-[11px] text-slate-500">{p[P.nip] || '—'}</td>
+                  <td className="px-4 py-4"><span className={`status ${NADA_PERAN[p[P.role]] ?? NADA_PERAN[PERAN.pegawai]}`}><i className="h-1.5 w-1.5 rounded-full bg-current" />{LABEL_PERAN[p[P.role]] ?? p[P.role]}</span></td>
+                  <td className="px-6 py-4 text-slate-600">{p[P.bidang] || '—'}</td>
+                  <td className="whitespace-nowrap px-6 py-4 text-right">
+                    {diriSendiri
+                      ? <span className="text-[10px] uppercase tracking-wider text-slate-400">Akun Anda</span>
+                      : <button onClick={() => hapus(p)} disabled={sedangHapus} title={`Hapus ${p[P.nama] || p[P.nip] || 'pengguna'}`} className="text-xs font-bold text-rose-600 transition hover:text-rose-700 hover:underline disabled:cursor-not-allowed disabled:text-slate-300 disabled:no-underline disabled:hover:text-slate-300">{sedangHapus ? 'Menghapus…' : 'Hapus'}</button>}
+                  </td>
+                </tr>
+              )
+            })}
           </tbody>
         </table>
       </div>
-      {daftarPengguna.length === 0 && <p className="py-10 text-center text-sm text-slate-500">Belum ada pengguna terdaftar.</p>}
+
+      {tersaring.length === 0 && <p className="py-10 text-center text-sm text-slate-500">{filterBidang === SEMUA_BIDANG ? 'Belum ada pengguna terdaftar.' : 'Tidak ada pengguna pada unit kerja ini.'}</p>}
+
+      {tersaring.length > 0 && (
+        <div className="flex flex-col items-center gap-3 border-t border-slate-200 px-6 py-4 sm:flex-row sm:justify-between">
+          <p className="text-xs text-slate-500">Menampilkan {mulai + 1}–{mulai + halamanIni.length} dari {tersaring.length} pengguna</p>
+          <div className="flex items-center gap-3">
+            <button onClick={() => setHalaman(h => Math.max(1, h - 1))} disabled={halaman <= 1} className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-bold text-navy transition hover:border-navy hover:bg-slate-50 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-300 disabled:hover:bg-transparent">Sebelumnya</button>
+            <span className="text-xs font-bold tabular-nums text-navy">Halaman {halaman} / {totalHalaman}</span>
+            <button onClick={() => setHalaman(h => Math.min(totalHalaman, h + 1))} disabled={halaman >= totalHalaman} className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-bold text-navy transition hover:border-navy hover:bg-slate-50 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-300 disabled:hover:bg-transparent">Berikutnya</button>
+          </div>
+        </div>
+      )}
     </section>
 
     <section className="official-card overflow-hidden">

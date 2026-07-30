@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import supabase from '../supabaseClient'
+import supabase, { buatKlienSementara } from '../supabaseClient'
 import { emailDariNip, KOLOM, PERAN, TABEL } from '../supabase/skema'
 import { unggahBanyakKeCloudinary } from '../utils/cloudinary'
 import { roleKey } from '../data/navigasi'
@@ -283,12 +283,16 @@ export function AppProvider({ children }) {
 
   const tambahPegawai = useCallback(async ({ password, nip, nama, role: peran, bidang }) => {
     try {
-      const { data, error } = await supabase.auth.signUp({ email: emailDariNip(nip), password })
+      // Pendaftaran dijalankan klien sementara supaya sesi Admin tidak tergusur.
+      const sementara = buatKlienSementara()
+      const { data, error } = await sementara.auth.signUp({ email: emailDariNip(nip), password })
       if (error) throw error
 
       const idBaru = data.user?.id
       if (!idBaru) throw new Error('Supabase tidak mengembalikan ID pengguna baru.')
 
+      // Penulisan profil tetap lewat klien utama, jadi berjalan sebagai Admin —
+      // inilah yang dituntut kebijakan RLS "profiles: tambah".
       const { error: gagalProfil } = await supabase.from(TABEL.profil).insert({
         [P.id]: idBaru,
         [P.nip]: nip,
@@ -298,20 +302,28 @@ export function AppProvider({ children }) {
       })
       if (gagalProfil) throw gagalProfil
 
-      // signUp mengembalikan sesi hanya bila konfirmasi email dimatikan.
-      // Bila itu terjadi, sesi admin sudah tergantikan akun baru.
-      const adminTergusur = Boolean(data.session)
-      if (adminTergusur) {
-        await supabase.auth.signOut()
-        return { berhasil: true, adminTergusur: true }
-      }
-
       await refreshDaftarPengguna()
-      return { berhasil: true, adminTergusur: false, perluKonfirmasi: true }
+      // Sesi hanya dikembalikan bila konfirmasi email dimatikan; sesi itu melekat
+      // pada klien sementara dan ikut hilang bersamanya.
+      return { berhasil: true, perluKonfirmasi: !data.session }
     } catch (err) {
       catatError('Gagal menambah pegawai', err)
       return { berhasil: false, pesan: err?.message ?? String(err) }
     }
+  }, [refreshDaftarPengguna, catatError])
+
+  // Menghapus baris profil saja. Akun auth.users tidak dapat dihapus dari sisi
+  // browser — itu menuntut service_role key yang tidak boleh ada di frontend.
+  const hapusPengguna = useCallback(async (id) => {
+    const { data, error } = await supabase
+      .from(TABEL.profil).delete().eq(P.id, id).select()
+    if (error) { catatError('Gagal menghapus pengguna', error); return false }
+    if (!data?.length) {
+      catatError('Gagal menghapus pengguna', new Error('Baris tidak ditemukan atau ditolak kebijakan akses.'))
+      return false
+    }
+    await refreshDaftarPengguna()
+    return true
   }, [refreshDaftarPengguna, catatError])
 
   const submitReport = useCallback(async ({ iso, keterangan, photos, onProgress }) => {
@@ -426,6 +438,7 @@ export function AppProvider({ children }) {
     errorTerakhir,
     refreshDaftarPengguna,
     tambahPegawai,
+    hapusPengguna,
     ubahPassword,
     refreshMyReports,
     refreshStaffRows,
@@ -439,7 +452,7 @@ export function AppProvider({ children }) {
   }), [
     user, emailAkun, role, sesiSiap, login, logout, myReports, staffRows, pegawaiBidang, jumlahPegawai,
     sentDivisionRows, divisionRows, bidangList, daftarPengguna, statistik, errorTerakhir,
-    refreshDaftarPengguna, tambahPegawai, ubahPassword, refreshMyReports, refreshStaffRows,
+    refreshDaftarPengguna, tambahPegawai, hapusPengguna, ubahPassword, refreshMyReports, refreshStaffRows,
     refreshSentDivisionRows, refreshDivisionRows, refreshBidangList, submitReport,
     updateReport, deleteReport, sendDivisionReport,
   ])
