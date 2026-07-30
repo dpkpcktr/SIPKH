@@ -9,7 +9,7 @@ export const DAFTAR_BIDANG = [
   'Sub Bagian Program dan Keuangan',
   'Bidang Penataan Ruang dan Pertanahan',
   'Bidang Penataan Bangunan dan Lingkungan',
-  'Bidang Perumahan, Kawasan Permukiman dan Bangunan Pemerintah',
+  'Bidang Perumahan, Kawasan Permukiman dan Bangunan Pemerintah (PKPBP)',
 ]
 
 export const TABEL = {
@@ -31,7 +31,7 @@ export const KOLOM = {
     pegawai: 'pegawai_id',
     tanggal: 'tanggal',
     deskripsi: 'deskripsi',
-    lampiran: 'lampiran_url',
+    lampiran: 'lampiran_urls',
     terkompilasi: 'is_compiled',
     dibuat: 'created_at',
   },

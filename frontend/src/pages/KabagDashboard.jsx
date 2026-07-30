@@ -14,7 +14,7 @@ import { todayIso, formatTanggalPanjang } from '../utils/date'
 
 export default function KabagDashboard({ page }) {
   const {
-    user, staffRows, jumlahPegawai, sentDivisionRows,
+    user, staffRows, pegawaiBidang, jumlahPegawai, sentDivisionRows,
     sendDivisionReport, refreshStaffRows, refreshSentDivisionRows, errorTerakhir,
   } = useApp()
   const toast = useToast()
@@ -39,6 +39,18 @@ export default function KabagDashboard({ page }) {
   const totalFoto = staffRows.reduce((n, r) => n + r.photos.length, 0)
   const kosong = richTextKosong(rangkuman)
 
+  // Kepatuhan harian: seluruh pegawai unit ini dicocokkan dengan laporan
+  // bertanggal hari ini. Tidak ada baris tetap — daftarnya murni dari Supabase.
+  const kepatuhan = useMemo(() => {
+    const hariIni = todayIso()
+    return pegawaiBidang.map(p => {
+      const laporan = staffRows.filter(r => r.nip === p.nip && r.iso === hariIni)
+      return { ...p, jumlah: laporan.length, sudah: laporan.length > 0, terakhir: laporan[0] ?? null }
+    })
+  }, [pegawaiBidang, staffRows])
+
+  const sudahLaporHariIni = kepatuhan.filter(p => p.sudah).length
+
   // Server yang menentukan laporan staf mana yang tercakup — seluruh laporan
   // unit ini pada tanggal berjalan yang belum dikompilasi — lalu menguncinya.
   const kirimLaporanBidang = async () => {
@@ -57,7 +69,7 @@ export default function KabagDashboard({ page }) {
 
   const keWorkspace = () => workspaceRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 
-  return <main className="flex-1 overflow-y-auto p-5 sm:p-7"><div className="mx-auto max-w-7xl space-y-6">
+  return <main className="flex-1 overflow-y-auto p-4 sm:p-7"><div className="mx-auto max-w-7xl space-y-6">
 
     {page === 'dashboard' && <>
       <section className="flex flex-col gap-4 rounded-xl bg-navy px-6 py-5 text-white sm:flex-row sm:items-center sm:justify-between"><div><p className="text-[10px] font-bold tracking-[.16em] text-gold">{(user?.nama_bidang ?? 'BIDANG').toUpperCase()} · {formatTanggalPanjang(todayIso()).toUpperCase()}</p><h2 className="mt-2 font-serif text-xl font-bold">Kendali pelaporan bidang.</h2><p className="mt-1 text-sm text-blue-100">Tinjau lampiran bukti kinerja staf, lalu tulis rangkuman laporan bidang.</p></div><button onClick={keWorkspace} className="rounded-lg bg-gold px-5 py-3 text-sm font-bold text-navy transition hover:bg-[#e1c253]">Tulis Rangkuman Laporan</button></section>
@@ -70,7 +82,7 @@ export default function KabagDashboard({ page }) {
             <h2 className="font-serif text-lg font-bold text-navy">Daftar Laporan Pegawai</h2>
             <p className="mt-1 text-sm text-slate-500">Lampiran Bukti — klik gambar untuk memperbesar.</p>
           </div>
-          <label className="text-xs font-bold text-slate-600">Date Filter
+          <label className="text-xs font-bold text-slate-600">Filter Tanggal
             <select value={dateFilter} onChange={e => setDateFilter(e.target.value)} className="input-official mt-1 min-w-44 py-2 text-xs">
               <option>Semua tanggal</option>
               {tanggalTersedia.map(t => <option key={t}>{t}</option>)}
@@ -111,7 +123,7 @@ export default function KabagDashboard({ page }) {
             <RichTextEditor value={rangkuman} onChange={setRangkuman} placeholder="Tuliskan capaian bidang, temuan penting, isu strategis, dan rekomendasi tindak lanjut…" />
             <div className="space-y-3 border-t border-slate-100 pt-5">
               <p className="text-xs text-slate-500">{rows.length} laporan staf hari ini akan ikut terkunci setelah rangkuman dikirim.</p>
-              <button onClick={kirimLaporanBidang} disabled={kosong || mengirim} className="w-full rounded-lg bg-gold px-5 py-3 text-sm font-bold text-navy shadow-[0_4px_12px_rgba(212,175,55,.25)] transition hover:bg-[#e1c253] disabled:opacity-45">{mengirim ? 'Mengirim…' : 'Compile & Kirim PDF'}</button>
+              <button onClick={kirimLaporanBidang} disabled={kosong || mengirim} className="w-full rounded-lg bg-gold px-5 py-3 text-sm font-bold text-navy shadow-[0_4px_12px_rgba(212,175,55,.25)] transition hover:bg-[#e1c253] disabled:opacity-45">{mengirim ? 'Mengirim…' : 'Rekap & Kirim PDF'}</button>
             </div>
           </div>
         </section>
@@ -123,15 +135,15 @@ export default function KabagDashboard({ page }) {
       <div className="mb-8 grid grid-cols-1 gap-6 md:grid-cols-3">
         <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
           <p className="text-[10px] font-bold uppercase tracking-[.11em] text-slate-500">Total Pegawai</p>
-          <p className="mt-2 text-3xl font-bold tabular-nums text-navy">12</p>
+          <p className="mt-2 text-3xl font-bold tabular-nums text-navy">{jumlahPegawai}</p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
           <p className="text-[10px] font-bold uppercase tracking-[.11em] text-slate-500">Sudah Lapor Hari Ini</p>
-          <p className="mt-2 text-3xl font-bold tabular-nums text-forest">8</p>
+          <p className="mt-2 text-3xl font-bold tabular-nums text-forest">{sudahLaporHariIni}</p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
           <p className="text-[10px] font-bold uppercase tracking-[.11em] text-slate-500">Belum Lapor</p>
-          <p className="mt-2 text-3xl font-bold tabular-nums text-rose-600">4</p>
+          <p className="mt-2 text-3xl font-bold tabular-nums text-rose-600">{jumlahPegawai - sudahLaporHariIni}</p>
         </div>
       </div>
 
@@ -146,27 +158,24 @@ export default function KabagDashboard({ page }) {
               <tr className="table-head">
                 <th className="px-6 py-3">Nama Pegawai</th>
                 <th className="px-4 py-3">NIP</th>
-                <th className="px-4 py-3">Jabatan</th>
+                <th className="px-4 py-3">Unit Kerja</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-6 py-3 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody>
-              {[
-                { nama: 'Irma Suryani, S.Sos.', nip: '198604122010012011', jabatan: 'Staf Pelaksana', status: 'Tuntas' },
-                { nama: 'Andi Pratama, S.T.', nip: '199203152015031002', jabatan: 'Analis Bangunan Gedung', status: 'Tuntas' },
-                { nama: 'Siti Rahayu, S.H.', nip: '199506082018032001', jabatan: 'Pengelola Administrasi', status: 'Belum Lapor' },
-              ].map(p => (
-                <tr key={p.nip} className="border-b border-slate-100 transition hover:bg-slate-50">
+              {kepatuhan.map(p => (
+                <tr key={p.id} className="border-b border-slate-100 transition hover:bg-slate-50">
                   <td className="px-6 py-4"><b className="text-sm text-navy">{p.nama}</b></td>
                   <td className="px-4 py-4 font-mono text-[11px] text-slate-500">{p.nip}</td>
-                  <td className="px-4 py-4 text-slate-600">{p.jabatan}</td>
-                  <td className="px-4 py-4"><span className={`status ${p.status === 'Tuntas' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-slate-100 text-slate-700'}`}><i className="h-1.5 w-1.5 rounded-full bg-current" />{p.status}</span></td>
-                  <td className="px-6 py-4 text-right"><button className="text-xs font-bold text-navy hover:text-gold hover:underline">Detail</button></td>
+                  <td className="px-4 py-4 text-slate-600">{p.bidang}</td>
+                  <td className="px-4 py-4"><span className={`status ${p.sudah ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-slate-100 text-slate-700'}`}><i className="h-1.5 w-1.5 rounded-full bg-current" />{p.sudah ? 'Tuntas' : 'Belum Lapor'}</span></td>
+                  <td className="px-6 py-4 text-right"><button onClick={() => p.terakhir && setDetail(p.terakhir)} disabled={!p.terakhir} title={p.terakhir ? 'Lihat laporan hari ini' : 'Belum ada laporan hari ini'} className="text-xs font-bold text-navy hover:text-gold hover:underline disabled:cursor-not-allowed disabled:text-slate-300 disabled:no-underline disabled:hover:text-slate-300">Detail</button></td>
                 </tr>
               ))}
             </tbody>
           </table>
+          {kepatuhan.length === 0 && <p className="py-10 text-center text-sm text-slate-500">Belum ada pegawai terdaftar pada unit kerja Anda.</p>}
         </div>
       </section>
     </>)}

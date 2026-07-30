@@ -57,7 +57,7 @@ export default function AdminDashboard({ page }) {
     }
   }
 
-  return <main className="flex-1 overflow-y-auto p-5 sm:p-7"><div className="mx-auto max-w-6xl space-y-6">
+  return <main className="flex-1 overflow-y-auto p-4 sm:p-7"><div className="mx-auto max-w-6xl space-y-6">
 
     {page === 'dashboard' && <>
       <section className="relative overflow-hidden rounded-xl bg-navy px-6 py-7 text-white"><div className="absolute -right-12 -top-16 h-52 w-52 rounded-full border-[28px] border-gold/10" /><div className="relative"><p className="text-[10px] font-bold tracking-[.16em] text-gold">MANAJEMEN PENGGUNA · {formatTanggalPanjang(todayIso()).toUpperCase()}</p><h2 className="mt-2 font-serif text-2xl font-bold">Kelola akun pengguna SIPKH.</h2><p className="mt-2 max-w-xl text-sm leading-6 text-blue-100">Tambahkan akun pegawai baru dan tinjau seluruh pengguna yang terdaftar pada sistem.</p></div></section>

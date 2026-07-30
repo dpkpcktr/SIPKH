@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import supabase from '../supabaseClient'
-import { BUCKET, emailDariNip, KOLOM, PERAN, TABEL } from '../supabase/skema'
-import { roleKey } from '../data/mockData'
+import { emailDariNip, KOLOM, PERAN, TABEL } from '../supabase/skema'
+import { unggahBanyakKeCloudinary } from '../utils/cloudinary'
+import { roleKey } from '../data/navigasi'
 import { formatDisplayDate, formatDateTime, jamMenit, todayIso } from '../utils/date'
 
 const AppContext = createContext(null)
@@ -25,13 +26,14 @@ const namaBerkasDariUrl = (url) => {
 const dataUrlKeBlob = async (dataUrl) => (await fetch(dataUrl)).blob()
 
 function mapLaporanPegawai(baris, profil) {
-  const lampiran = baris[LP.lampiran]
+  const mentah = baris[LP.lampiran]
+  const lampiran = (Array.isArray(mentah) ? mentah : [mentah]).filter(Boolean)
   return {
     id: baris[LP.id],
     iso: String(baris[LP.tanggal] ?? '').slice(0, 10),
     date: formatDisplayDate(String(baris[LP.tanggal] ?? '').slice(0, 10)),
     keterangan: baris[LP.deskripsi] ?? '',
-    photos: lampiran ? [{ nama: namaBerkasDariUrl(lampiran), data: lampiran }] : [],
+    photos: lampiran.map(url => ({ nama: namaBerkasDariUrl(url), data: url })),
     nip: profil?.[P.nip] ?? '',
     name: profil?.[P.nama] ?? '',
     isCompiled: Boolean(baris[LP.terkompilasi]),
@@ -59,7 +61,8 @@ export function AppProvider({ children }) {
   const [sesiSiap, setSesiSiap] = useState(false)
   const [myReports, setMyReports] = useState([])
   const [staffRows, setStaffRows] = useState([])
-  const [jumlahPegawai, setJumlahPegawai] = useState(0)
+  const [pegawaiBidang, setPegawaiBidang] = useState([])
+  const jumlahPegawai = pegawaiBidang.length
   const [sentDivisionRows, setSentDivisionRows] = useState([])
   const [divisionRows, setDivisionRows] = useState([])
   const [bidangList, setBidangList] = useState([])
@@ -132,7 +135,7 @@ export function AppProvider({ children }) {
     setEmailAkun('')
     setMyReports([])
     setStaffRows([])
-    setJumlahPegawai(0)
+    setPegawaiBidang([])
     setSentDivisionRows([])
     setDivisionRows([])
     setBidangList([])
@@ -159,7 +162,12 @@ export function AppProvider({ children }) {
     if (gagalProfil) { catatError('Gagal memuat pegawai bidang', gagalProfil); return }
 
     const peta = Object.fromEntries((anggota ?? []).map(a => [a[P.id], a]))
-    setJumlahPegawai((anggota ?? []).length)
+    setPegawaiBidang((anggota ?? []).map(a => ({
+      id: a[P.id],
+      nama: a[P.nama] ?? '—',
+      nip: a[P.nip] ?? '—',
+      bidang: a[P.bidang] ?? '—',
+    })))
 
     const ids = Object.keys(peta)
     if (!ids.length) { setStaffRows([]); return }
@@ -236,6 +244,9 @@ export function AppProvider({ children }) {
     }))
   }, [susunLaporanBidang, catatError])
 
+  // Hanya unit yang benar-benar punya akun terdaftar yang dipantau. Unit tanpa
+  // pegawai belum relevan untuk dinilai kepatuhannya, sekaligus menjaga penyebut
+  // statistik tetap mencerminkan kondisi nyata.
   const refreshBidangList = useCallback(async () => {
     const { data, error } = await supabase.from(TABEL.profil).select(P.bidang)
     if (error) { catatError('Gagal memuat daftar bidang', error); return }
@@ -303,20 +314,10 @@ export function AppProvider({ children }) {
     }
   }, [refreshDaftarPengguna, catatError])
 
-  const unggahLampiran = useCallback(async (foto) => {
-    if (!foto?.data) return null
-    if (!foto.data.startsWith('data:')) return foto.data
-    const blob = await dataUrlKeBlob(foto.data)
-    const jalur = `${profil[P.id]}/${Date.now()}-${(foto.nama || 'lampiran').replace(/[^\w.-]+/g, '_')}`
-    const { error } = await supabase.storage.from(BUCKET).upload(jalur, blob, { contentType: blob.type })
-    if (error) throw error
-    return supabase.storage.from(BUCKET).getPublicUrl(jalur).data.publicUrl
-  }, [profil])
-
-  const submitReport = useCallback(async ({ iso, keterangan, photos }) => {
+  const submitReport = useCallback(async ({ iso, keterangan, photos, onProgress }) => {
     if (!profil) return false
     try {
-      const lampiran = await unggahLampiran(photos?.[0])
+      const lampiran = await unggahBanyakKeCloudinary(photos ?? [], onProgress)
       const { error } = await supabase.from(TABEL.laporanPegawai).insert({
         [LP.pegawai]: profil[P.id],
         [LP.tanggal]: iso,
@@ -330,14 +331,14 @@ export function AppProvider({ children }) {
       catatError('Gagal mengirim laporan', err)
       return false
     }
-  }, [profil, unggahLampiran, refreshMyReports, catatError])
+  }, [profil, refreshMyReports, catatError])
 
-  const updateReport = useCallback(async ({ id, keterangan, photos }) => {
+  const updateReport = useCallback(async ({ id, keterangan, photos, onProgress }) => {
     if (!profil) return false
     try {
-      const lampiran = await unggahLampiran(photos?.[0])
+      const lampiran = await unggahBanyakKeCloudinary(photos ?? [], onProgress)
       const perubahan = { [LP.deskripsi]: keterangan ?? '' }
-      if (lampiran) perubahan[LP.lampiran] = lampiran
+      if (photos !== undefined) perubahan[LP.lampiran] = lampiran
       const { data, error } = await supabase
         .from(TABEL.laporanPegawai).update(perubahan)
         .eq(LP.id, id).eq(LP.pegawai, profil[P.id]).eq(LP.terkompilasi, false)
@@ -351,7 +352,7 @@ export function AppProvider({ children }) {
       await refreshMyReports()
       return false
     }
-  }, [profil, unggahLampiran, refreshMyReports, catatError])
+  }, [profil, refreshMyReports, catatError])
 
   const deleteReport = useCallback(async (id) => {
     if (!profil) return false
@@ -415,6 +416,7 @@ export function AppProvider({ children }) {
     logout,
     myReports,
     staffRows,
+    pegawaiBidang,
     jumlahPegawai,
     sentDivisionRows,
     divisionRows,
@@ -435,7 +437,7 @@ export function AppProvider({ children }) {
     deleteReport,
     sendDivisionReport,
   }), [
-    user, emailAkun, role, sesiSiap, login, logout, myReports, staffRows, jumlahPegawai,
+    user, emailAkun, role, sesiSiap, login, logout, myReports, staffRows, pegawaiBidang, jumlahPegawai,
     sentDivisionRows, divisionRows, bidangList, daftarPengguna, statistik, errorTerakhir,
     refreshDaftarPengguna, tambahPegawai, ubahPassword, refreshMyReports, refreshStaffRows,
     refreshSentDivisionRows, refreshDivisionRows, refreshBidangList, submitReport,

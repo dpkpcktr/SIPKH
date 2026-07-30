@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { richTextKosong } from '../utils/sanitizeHtml'
 
 // Rich text editor sederhana berbasis contentEditable + document.execCommand.
-// Menghasilkan HTML (<b>, <i>, <ol><li>) yang disimpan apa adanya ke backend.
+// Menghasilkan HTML (<b>, <i>, <ol><li>) yang disimpan apa adanya ke Supabase.
 export default function RichTextEditor({ value, onChange, placeholder }) {
   const ref = useRef(null)
 

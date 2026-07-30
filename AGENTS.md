@@ -1,17 +1,17 @@
 # SIPKH — Sistem Informasi Pelaporan Kinerja Harian
 
-Monorepo sederhana dengan dua bagian terpisah:
+Aplikasi satu bagian: **React (frontend) + Supabase (database & auth) + Cloudinary (penyimpanan
+gambar)**. Tidak ada server Node sendiri — folder `backend/` Express sudah dihapus dan seluruh
+data diambil langsung dari Supabase lewat `@supabase/supabase-js`.
 
-- `frontend/` — React + Vite + Tailwind CSS v4 (aplikasi Figma Make)
-- `backend/` — Node.js + Express 5, mock API dengan data in-memory
+- `frontend/` — React 19 + Vite + Tailwind CSS v4
 
 ## Menjalankan
 
-Backend dan frontend dijalankan terpisah, masing-masing punya `package.json` sendiri.
-
 ```bash
-npm run dev:frontend    # dari root — Vite di port 8443
-npm run dev:backend     # dari root — Express di port 4000
+npm run dev        # dari root — Vite di port 8443
+npm run build      # build produksi
+npm run preview    # pratinjau hasil build
 ```
 
 Atau langsung dari foldernya: `cd frontend && npm run dev`.
@@ -19,22 +19,44 @@ Atau langsung dari foldernya: `cd frontend && npm run dev`.
 Di dalam Figma Make, Vite dev server selalu berjalan pada `$PORT` (default 8443) dan hot reload
 aktif otomatis — tidak perlu dijalankan manual.
 
+### Variabel lingkungan
+
+`frontend/.env` (gitignored) wajib berisi:
+
+```
+VITE_SUPABASE_URL=…
+VITE_SUPABASE_ANON_KEY=…
+```
+
+Konfigurasi Cloudinary (cloud name & unsigned upload preset) ada di
+`frontend/src/utils/cloudinary.js`.
+
 ## Key Files
 
-### Frontend
-- `frontend/src/App.jsx` - Root komponen, routing peran & halaman
-- `frontend/src/main.jsx` - React entry point
-- `frontend/src/index.css` - Global styles & Tailwind CSS import
-- `frontend/src/context/AppContext.jsx` - State bersama antar peran
-- `frontend/src/pages/` - Login, PegawaiDashboard, KabagDashboard, SekretarisDashboard
-- `frontend/src/components/` - Komponen UI yang dipakai ulang
-- `frontend/vite.config.ts` - Konfigurasi Vite (infrastruktur Figma Make)
+- `frontend/src/App.jsx` — Root komponen, routing peran & halaman
+- `frontend/src/main.jsx` — React entry point
+- `frontend/src/index.css` — Global styles & Tailwind CSS import
+- `frontend/src/supabaseClient.js` — Inisialisasi klien Supabase
+- `frontend/src/context/AppContext.jsx` — **Satu-satunya lapisan data.** Seluruh query
+  Supabase, unggah Cloudinary, auth, dan state bersama antar peran ada di sini
+- `frontend/src/supabase/skema.js` — Sumber tunggal nama tabel/kolom, `DAFTAR_BIDANG`,
+  `PERAN`, dan pembentuk email dari NIP
+- `frontend/src/pages/` — Login, AdminDashboard, PegawaiDashboard, KabagDashboard,
+  SekretarisDashboard
+- `frontend/src/components/` — Komponen UI yang dipakai ulang
+- `frontend/src/utils/` — cloudinary, gambar (kompresi), generatePDF, date, sanitizeHtml
+- `frontend/src/data/navigasi.js` — Konfigurasi menu sidebar per peran (bukan data laporan)
+- `frontend/vite.config.ts` — Konfigurasi Vite (infrastruktur Figma Make)
 
-### Backend
-- `backend/server.js` - Entry point Express, middleware, pendaftaran rute
-- `backend/data/mockData.js` - Data in-memory (users, laporan_pegawai, laporan_bidang)
-- `backend/routes/` - auth, laporanPegawai, laporanBidang, laporanSekretaris
-- `backend/README.md` - Dokumentasi endpoint & akun demo
+## Aturan data
+
+Tidak ada data contoh di dalam kode. Setiap dashboard **wajib** memetakan hasil query Supabase
+dan menampilkan empty state bila kosong — jangan pernah menambahkan array dummy sebagai
+pengisi tampilan.
+
+Kolom `profiles.bidang` bertipe teks bebas dan dicocokkan dengan perbandingan string persis.
+Nilainya harus berasal dari `DAFTAR_BIDANG`; nama yang tidak sama persis akan memutus relasi
+Kepala Bidang ↔ Pegawai.
 
 ## Styling
 

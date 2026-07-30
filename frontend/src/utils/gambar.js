@@ -1,17 +1,23 @@
-// Mengubah berkas lampiran pilihan pengguna menjadi data URL Base64.
+// Menyiapkan berkas lampiran sebelum diunggah ke Cloudinary.
 //
-// Gambar dinormalkan ke JPEG dan dikecilkan lebih dulu supaya body JSON tidak
-// membengkak. Namun pemeriksaan ukuran dilakukan pada berkas ASLI sebelum
-// diproses — berkas di atas 1 MB langsung ditolak tanpa dibaca sama sekali.
+// Gambar dikecilkan dan dikompresi lebih dulu, sehingga yang benar-benar
+// terkirim selalu ringan. Karena itu batas pada berkas ASLI dibuat longgar —
+// foto ponsel biasanya 2–8 MB dan tetap harus bisa diterima.
 
-export const MAKS_FOTO = 1
-export const MAKS_UKURAN_BERKAS = 1024 * 1024 // 1 MB
+export const MAKS_FOTO = 5
+export const MAKS_UKURAN_BERKAS = 10 * 1024 * 1024
+export const MAKS_UKURAN_UNGGAH = 1024 * 1024
 
 const MAKS_DIMENSI = 1280
-const KUALITAS_JPEG = 0.72
+const TINGKAT_KUALITAS = [0.72, 0.6, 0.45]
 
 export const ALASAN_TERLALU_BESAR = 'terlalu besar'
 export const ALASAN_BUKAN_GAMBAR = 'bukan gambar'
+
+function ukuranDataUrl(dataUrl) {
+  const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1)
+  return Math.round(base64.length * 0.75)
+}
 
 function bacaSatuFoto(file) {
   return new Promise((resolve, reject) => {
@@ -20,7 +26,6 @@ function bacaSatuFoto(file) {
 
     reader.onload = () => {
       const img = new Image()
-      // Berkas yang tidak bisa didekode tetap dicatat namanya, tanpa data gambar.
       img.onerror = () => resolve({ nama: file.name, data: '' })
       img.onload = () => {
         const skala = Math.min(1, MAKS_DIMENSI / Math.max(img.width, img.height))
@@ -32,12 +37,17 @@ function bacaSatuFoto(file) {
         canvas.height = tinggi
 
         const ctx = canvas.getContext('2d')
-        // JPEG tidak mengenal transparansi — alas putih mencegah latar jadi hitam.
         ctx.fillStyle = '#ffffff'
         ctx.fillRect(0, 0, lebar, tinggi)
         ctx.drawImage(img, 0, 0, lebar, tinggi)
 
-        resolve({ nama: file.name, data: canvas.toDataURL('image/jpeg', KUALITAS_JPEG) })
+        // Turunkan kualitas bertahap sampai hasilnya di bawah batas unggah.
+        let data = canvas.toDataURL('image/jpeg', TINGKAT_KUALITAS[0])
+        for (let i = 1; i < TINGKAT_KUALITAS.length && ukuranDataUrl(data) > MAKS_UKURAN_UNGGAH; i += 1) {
+          data = canvas.toDataURL('image/jpeg', TINGKAT_KUALITAS[i])
+        }
+
+        resolve({ nama: file.name, data })
       }
       img.src = reader.result
     }
@@ -60,7 +70,6 @@ export async function bacaFotoSebagaiBase64(files, maks = MAKS_FOTO) {
       ditolak.push({ nama: berkas.name, alasan: ALASAN_BUKAN_GAMBAR })
       continue
     }
-    // Pemeriksaan ukuran dilakukan SEBELUM konversi Base64.
     if (berkas.size > MAKS_UKURAN_BERKAS) {
       ditolak.push({ nama: berkas.name, alasan: ALASAN_TERLALU_BESAR, ukuran: berkas.size })
       continue
