@@ -71,27 +71,3 @@ npm run build
 npm run preview
 ```
 
-## Alur Aplikasi
-
-1. **Admin** membuat akun (NIP, password, nama, peran, unit kerja). Email login dibentuk
-   otomatis dari NIP: `<nip>@sipkh.com` — pengguna hanya mengetik NIP saat login.
-2. **Pegawai** mengirim laporan harian: hingga 5 foto bukti kinerja (dikecilkan dan dikompresi
-   di browser, lalu diunggah ke Cloudinary) plus keterangan opsional. URL-nya disimpan sebagai
-   array `lampiran_urls`.
-3. **Kepala Bidang** meninjau seluruh laporan stafnya, menulis rangkuman bidang, lalu menekan
-   "Rekap & Kirim PDF". Laporan staf pada tanggal itu ikut terkunci (`is_compiled`) sehingga
-   tidak dapat diubah atau dihapus lagi oleh pegawai.
-4. **Sekretaris** membaca rangkuman lintas bidang, statistik kepatuhan, dan membuka dokumen
-   PDF-nya. Foto bukti lapangan sengaja tidak ditampilkan di sini — hanya untuk Kepala Bidang.
-
-Tidak ada status persetujuan; alurnya satu arah dari pegawai ke sekretaris.
-
-## Dokumen PDF
-
-Laporan bidang dihasilkan sebagai PDF A4 memakai `jspdf` + `jspdf-autotable`
-(`frontend/src/utils/generatePDF.js`) — kop dinas, judul, metadata, rangkuman, blok tanda
-tangan, dan nomor halaman. Tombol "Lihat PDF" (Kabag dan Sekretaris) membuka pratinjau yang
-dapat dibuka di tab baru.
-
-Pustaka PDF di-`import()` dinamis, jadi bundelnya baru diunduh saat dokumen pertama dibuka dan
-tidak membebani muat awal aplikasi.
